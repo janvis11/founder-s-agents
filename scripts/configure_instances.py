@@ -14,6 +14,10 @@ ANTHROPIC_API_KEY, or the AWS_* keys for Bedrock). `fake` needs no key: it
 points every agent at harness/fake_model.py, a scripted stand-in for testing
 the loop without spending anything.
 
+Teams with the web tool also get any search key in .env (TAVILY_API_KEY,
+EXA_API_KEY, BRAVE_SEARCH_API_KEY, FIRECRAWL_API_KEY); without one they
+search DuckDuckGo for free, once `ddgs` is installed in Hermes's Python.
+
 Every profile gets memory switched off (company_brain is the memory, and one
 set of agents serves many companies) and only the tools listed in
 scripts/_profiles.py. Run once, and again after changing the model or keys;
@@ -29,7 +33,9 @@ from pathlib import Path
 import yaml
 
 from _env import ensure_keys
-from _profiles import PROVIDERS, TEAMS, choose_provider, model_for, profile_home, require_known_team
+from _profiles import (
+    PROVIDERS, SEARCH_KEYS, TEAMS, choose_provider, model_for, profile_home, require_known_team, search_backend,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ROOT_ENV = REPO_ROOT / ".env"
@@ -120,7 +126,7 @@ def configure_team(team: str, env: dict, provider: str) -> None:
         "API_SERVER_HOST=127.0.0.1",
         f"API_SERVER_KEY={env[f'{team.upper()}_API_SERVER_KEY']}",
     ]
-    for key in spec["keys"]:
+    for key in spec["keys"] + (SEARCH_KEYS if "web" in TEAMS[team]["tools"] else []):
         if env.get(key):
             env_lines.append(f"{key}={env[key]}")
     (home / ".env").write_text("\n".join(env_lines) + "\n", encoding="utf-8")
@@ -143,6 +149,8 @@ def main() -> None:
     provider = choose_provider(env)
     for team in teams:
         configure_team(team, env, provider)
+    if any("web" in TEAMS[t]["tools"] for t in teams):
+        print(f"web search for the teams: {search_backend(env)}")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ install location differs by OS and install method.
 """
 
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -79,6 +80,38 @@ def choose_provider(env: dict) -> str:
         "No model key in .env. Add one of NVIDIA_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, "
         "ANTHROPIC_API_KEY or the AWS keys, or set MODEL_PROVIDER=fake to test without a model."
     )
+
+
+# Web search for the teams with the "web" tool. With none of these keys in
+# .env, Hermes uses DuckDuckGo (the free `ddgs` package in Hermes's own
+# Python): no key, search only, and some queries come back empty. A key
+# here wins and is passed to every team profile (Tavily has a free monthly
+# plan and can also read whole pages).
+SEARCH_KEYS = ["TAVILY_API_KEY", "EXA_API_KEY", "BRAVE_SEARCH_API_KEY", "FIRECRAWL_API_KEY"]
+
+
+def hermes_python() -> Path | None:
+    """The Python inside Hermes's own environment, next to the hermes command."""
+    found = shutil.which("hermes")
+    if not found:
+        return None
+    for name in ("python.exe", "python"):
+        candidate = Path(found).resolve().parent / name
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def search_backend(env: dict) -> str:
+    """Which web search the teams get, in words, for setup messages."""
+    for key in SEARCH_KEYS:
+        if env.get(key):
+            return f"{key.split('_')[0].title()} (key in .env)"
+    python = hermes_python()
+    if python and subprocess.run([str(python), "-c", "import ddgs"], capture_output=True).returncode == 0:
+        return "DuckDuckGo (free, no key; some queries come back empty)"
+    install = f'uv pip install --python "{python}" ddgs' if python else "install ddgs into Hermes's Python"
+    return f"none: {install}, or add TAVILY_API_KEY to .env"
 
 
 _PATH_RE = re.compile(r"^Path:\s*(.+)$", re.MULTILINE)

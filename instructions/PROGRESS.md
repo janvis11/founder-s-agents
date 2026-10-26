@@ -19,9 +19,12 @@ statements. Last updated 2026-10-07.
 
 - Six Hermes profiles on this machine: orchestrator, growth, technical,
   finance, design and reviewer (ports 8642 to 8647, `scripts/_profiles.py`).
-  Every profile has memory off and only the tools listed there: teams may
-  use web search (no search backend installed yet, so in practice none),
-  the Orchestrator and the Reviewer have no tools. No agent gets a terminal,
+  Every profile has memory off and only the tools listed there: teams
+  search the web, the Orchestrator and the Reviewer have no tools. Search
+  is DuckDuckGo through the free `ddgs` package, installed in Hermes's
+  Python on 2026-10-26 (search only, no page reading, and roughly half of
+  queries come back empty from this machine). A `TAVILY_API_KEY` (or Exa,
+  Brave, Firecrawl) in `.env` is passed to the teams and replaces it. No agent gets a terminal,
   files, code execution or the database (`no_mcp`).
 - Model: NVIDIA free tier (`NVIDIA_API_KEY` in `.env`), moonshotai/kimi-k3
   for the Orchestrator and teams, z-ai/glm-5.3-flash for the Reviewer.
@@ -176,8 +179,8 @@ Follow ROADMAP.md (rewritten for D10). In order:
    an `/ops` page in Aloft behind an operator key. Before hosting other
    founders, decide whether traces may hold company data.
 4. Run the first eval baseline (see Evals), then improve the weakest
-   team's playbook against it. Also: per-company playbook edits, and a free
-   web search backend for the teams (ddgs).
+   team's playbook against it. Also: per-company playbook edits, and a
+   Tavily key if DuckDuckGo search proves too unreliable.
 5. Then ROADMAP phases 3 to 6: onboarding that ingests the company,
    connectors one team per cycle (Finance first), cross-team coordination
    with fundraise prep as the first flagship workflow, and the two doors.
