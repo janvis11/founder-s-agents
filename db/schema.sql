@@ -151,3 +151,19 @@ create table if not exists office_state (
     paused_at timestamptz
 );
 insert into office_state (id) values (1) on conflict (id) do nothing;
+
+-- The company's own numbers, uploaded from the dashboard (a bank or
+-- accounting CSV) or pulled read-only from Stripe. The runner hands each
+-- dataset to the teams listed in `teams`, as its own section the team cites
+-- as name:<row>. `rows` is a list of objects, each with a "row" number.
+create table if not exists datasets (
+    id serial primary key,
+    name text not null unique check (name ~ '^[a-z0-9_]{1,40}$'),
+    kind text not null default 'csv' check (kind in ('csv', 'stripe')),
+    teams jsonb not null default '["finance"]',
+    columns jsonb not null default '[]',
+    rows jsonb not null default '[]',
+    source text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);

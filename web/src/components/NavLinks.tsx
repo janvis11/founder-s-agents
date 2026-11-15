@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/playbooks", label: "Playbooks" },
   { href: "/ledger", label: "Receipts" },
   { href: "/brain", label: "Brain" },
+  { href: "/data", label: "Data" },
 ];
 
 export function NavLinks() {

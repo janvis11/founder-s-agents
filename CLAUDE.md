@@ -91,7 +91,7 @@ ports 8642 to 8647 are not web pages (404 in a browser is normal).
   office" with the founder's charter, your offices, open another office,
   claim an office from before accounts, office at `/office`, approvals,
   work orders, playbooks with amendments, receipts, company brain, company
-  essentials, backup export).
+  essentials, company data from CSV or Stripe, backup export).
 - Database: one per company, served on its own port; the runner and the
   MCP server find each company in `web/.data/companies.json`.
 - Live data: company **legro** (from before accounts, unclaimed: claim it

@@ -8,7 +8,9 @@
   `company_brain` (exactly one row, id 1), `briefs`, `work_orders`,
   `drafts`, `agent_run_logs` (receipts), `playbook_amendments`, `activity`
   (one row per agent step, written by `harness/runner.py`), `office_state`
-  (one row: paused).
+  (one row: paused), `datasets` (the founder's CSV uploads and Stripe
+  pulls; `rows` is a list of objects each with a `row` number, `teams` says
+  which teams the runner hands it to).
 - Teams allowed: growth, technical, finance, design. Work order status:
   pending, in_progress, done, bounced, escalated, stopped. Brief status:
   sent, working, answered, broken, stopped. Tiers: auto, approve, blocked.

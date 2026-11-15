@@ -113,6 +113,19 @@ export type CompanyBrain = {
   priorities?: string[];
 };
 
+/** The company's own numbers (a CSV upload or a Stripe pull); rows are loaded only for the preview. */
+export type Dataset = {
+  id: number;
+  name: string;
+  kind: "csv" | "stripe";
+  teams: string[];
+  columns: string[];
+  source: string | null;
+  row_count: number;
+  preview: Record<string, string | number>[];
+  updated_at: Date;
+};
+
 export type Amendment = {
   id: number;
   skill_path: string;
@@ -288,6 +301,14 @@ export async function lastAmendedBySkill(): Promise<Record<string, Date>> {
     "select skill_path, max(created_at) as at from playbook_amendments group by skill_path",
   );
   return Object.fromEntries(rows.map((r) => [r.skill_path, r.at]));
+}
+
+export function listDatasets(): Promise<Dataset[]> {
+  return q<Dataset>(
+    `select id, name, kind, teams, columns, source, updated_at, jsonb_array_length(rows)::int as row_count,
+            coalesce((select jsonb_agg(r) from (select r from jsonb_array_elements(rows) r limit 5) x), '[]') as preview
+       from datasets order by name`,
+  );
 }
 
 /** Run a loader; turn an unreachable database into a value the page can render. */

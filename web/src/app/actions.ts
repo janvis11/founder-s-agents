@@ -27,7 +27,8 @@ import { COMPANY_COOKIE, COOKIE_OPTIONS, SESSION_COOKIE, issueToken, readToken }
 import { currentCompany, query, queryFor } from "@/lib/sql";
 import { readPlaybook, writePlaybook } from "@/lib/playbooks";
 import type { CompanyBrain, Decision, Draft } from "@/lib/db";
-import { teamLabel } from "@/lib/teams";
+import { TEAMS, teamLabel } from "@/lib/teams";
+import { datasetName, parseCsv, type Table } from "@/lib/csv";
 
 // The dashboard binds to 127.0.0.1 (package.json). Every action inside a
 // company calls requireFounder(): signed in, live session, and a member of
@@ -527,4 +528,160 @@ export async function amendPlaybook(_prev: FormState, form: FormData): Promise<F
   });
   refreshAll();
   redirect(`/playbooks/${slug}?amended=${row.id}`);
+}
+
+// Company data --------------------------------------------------------------
+
+const MAX_UPLOAD = 2 * 1024 * 1024;
+
+function chosenTeams(form: FormData): string[] {
+  const teams = form.getAll("teams").map(String).filter((t) => (TEAMS as readonly string[]).includes(t));
+  return teams.length ? teams : ["finance"];
+}
+
+async function saveDataset(name: string, kind: "csv" | "stripe", teams: string[], table: Table, source: string) {
+  await query(
+    `insert into datasets (name, kind, teams, columns, rows, source) values ($1, $2, $3, $4, $5, $6)
+     on conflict (name) do update set kind = excluded.kind, teams = excluded.teams, columns = excluded.columns,
+       rows = excluded.rows, source = excluded.source, updated_at = now()`,
+    [name, kind, JSON.stringify(teams), JSON.stringify(table.columns), JSON.stringify(table.rows), source],
+  );
+}
+
+/** A CSV from the founder's bank, accounting tool or spreadsheet. Same name replaces it. */
+export async function uploadDataset(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireFounder();
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { error: "Choose a CSV file." };
+  if (file.size > MAX_UPLOAD) return { error: "The file is over 2 MB. Split it by year." };
+  const name = datasetName(text(form, "name") || file.name);
+  if (!name) return { error: "Give the data a name, for example bank_2026." };
+  let table: Table;
+  try {
+    table = parseCsv(await file.text());
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+  const teams = chosenTeams(form);
+  await saveDataset(name, "csv", teams, table, file.name);
+  await receipt("company_data", `Uploaded ${name}`, {
+    inputs: { file: file.name, teams },
+    output: { rows: table.rows.length, columns: table.columns },
+  });
+  refreshAll();
+  return { ok: true, message: `Saved ${name}: ${table.rows.length} rows. ${teams.map(teamLabel).join(", ")} will read it.` };
+}
+
+export async function removeDataset(form: FormData): Promise<void> {
+  await requireFounder();
+  const name = text(form, "name");
+  const rows = (await query("delete from datasets where name = $1 returning name", [name])) as { name: string }[];
+  if (rows.length) await receipt("company_data", `Removed ${name}`);
+  refreshAll();
+}
+
+async function stripe(key: string, path: string): Promise<Record<string, unknown>> {
+  const response = await fetch(`https://api.stripe.com/v1/${path}`, {
+    headers: { Authorization: `Bearer ${key}` },
+    cache: "no-store",
+  });
+  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) {
+    const message = (body.error as { message?: string } | undefined)?.message ?? `Stripe answered ${response.status}`;
+    throw new Error(message);
+  }
+  return body;
+}
+
+async function stripeList(key: string, path: string, max = 500): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  let after = "";
+  while (out.length < max) {
+    const page = await stripe(key, `${path}${path.includes("?") ? "&" : "?"}limit=100${after}`);
+    const data = (page.data as Record<string, unknown>[]) ?? [];
+    out.push(...data);
+    if (!page.has_more || !data.length) break;
+    after = `&starting_after=${data[data.length - 1].id}`;
+  }
+  return out;
+}
+
+const day = (seconds: unknown) => new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
+const money = (minor: unknown) => Number(minor ?? 0) / 100;
+
+/**
+ * Read-only pull from Stripe: balance, the last 90 days of charges, and active
+ * subscriptions as monthly amounts. The key is used for this request only and
+ * never saved. Customer names and emails are not copied.
+ */
+export async function pullStripe(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireFounder();
+  const key = text(form, "key");
+  if (!/^(rk|sk)_(live|test)_[A-Za-z0-9]+$/.test(key)) return { error: "That does not look like a Stripe key." };
+  if (key.startsWith("sk_live_"))
+    return { error: "Use a restricted key (rk_live_...) with read access only, not your secret key." };
+  const teams = chosenTeams(form);
+  try {
+    const since = Math.floor(Date.now() / 1000) - 90 * 86400;
+    const [balance, charges, subscriptions] = await Promise.all([
+      stripe(key, "balance"),
+      stripeList(key, `charges?created[gte]=${since}`),
+      stripeList(key, "subscriptions?status=active"),
+    ]);
+    const asOf = new Date().toISOString().slice(0, 10);
+    const balanceRows = (["available", "pending"] as const).flatMap((state) =>
+      ((balance[state] as { amount: number; currency: string }[]) ?? []).map((b) => ({
+        state,
+        currency: b.currency,
+        amount: money(b.amount),
+        as_of: asOf,
+      })),
+    );
+    const chargeRows = charges.map((c) => ({
+      date: day(c.created),
+      amount: money(c.amount),
+      refunded: money(c.amount_refunded),
+      currency: String(c.currency ?? ""),
+      status: String(c.status ?? ""),
+      paid: c.paid ? "yes" : "no",
+      description: String(c.description ?? ""),
+    }));
+    const perMonth: Record<string, number> = { day: 30, week: 30 / 7, month: 1, year: 1 / 12 };
+    const subscriptionRows = subscriptions.flatMap((s) =>
+      (((s.items as { data?: unknown[] })?.data ?? []) as { price?: Record<string, unknown>; quantity?: number }[]).map(
+        (item) => {
+          const recurring = (item.price?.recurring ?? {}) as { interval?: string; interval_count?: number };
+          const amount = money(item.price?.unit_amount) * (item.quantity ?? 1);
+          const factor = (perMonth[recurring.interval ?? "month"] ?? 1) / (recurring.interval_count || 1);
+          return {
+            started: day(s.start_date),
+            status: String(s.status ?? ""),
+            currency: String(item.price?.currency ?? ""),
+            amount,
+            interval: `${recurring.interval_count || 1} ${recurring.interval ?? "month"}`,
+            monthly_amount: Math.round(amount * factor * 100) / 100,
+          };
+        },
+      ),
+    );
+    const save = async (name: string, rows: Record<string, string | number>[]) => {
+      if (!rows.length) return 0;
+      const numbered = rows.map((r, n) => ({ row: n + 1, ...r }));
+      await saveDataset(name, "stripe", teams, { columns: Object.keys(rows[0]), rows: numbered }, `Stripe, ${asOf}`);
+      return rows.length;
+    };
+    const counts = {
+      stripe_balance: await save("stripe_balance", balanceRows),
+      stripe_charges: await save("stripe_charges", chargeRows),
+      stripe_subscriptions: await save("stripe_subscriptions", subscriptionRows),
+    };
+    await receipt("company_data", "Pulled from Stripe (read only)", { inputs: { teams }, output: counts });
+    refreshAll();
+    return {
+      ok: true,
+      message: `From Stripe: ${counts.stripe_charges} charges in 90 days, ${counts.stripe_subscriptions} active subscriptions, balance. The key was not saved.`,
+    };
+  } catch (error) {
+    return { error: `Stripe: ${(error as Error).message}` };
+  }
 }

@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
   // PGlite ships its Postgres build as WASM + data files it loads from its
   // own package directory; bundling it breaks those paths.
   serverExternalPackages: ["@electric-sql/pglite"],
+  // Company data uploads (CSV, pitch deck) are up to 2 MB, sent through
+  // server actions, which cap request bodies at 1 MB by default.
+  experimental: { serverActions: { bodySizeLimit: "3mb" } },
 };
 
 export default nextConfig;

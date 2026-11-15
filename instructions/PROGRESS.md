@@ -37,7 +37,10 @@ statements. Last updated 2026-10-07.
   Reviewer check every draft (two retries, then escalated), sends declined
   drafts back with the founder's note, and writes the Orchestrator's answer.
   The runner puts the playbook text into every message, so dashboard edits
-  to `skills/` apply on the next step. It records every step in `activity`,
+  to `skills/` apply on the next step, and hands each team the company data
+  meant for it (`datasets`, up to 1,500 rows per work order) as its own
+  section to cite by row; the Orchestrator sees what data is on file so it
+  does not ask for numbers that are there. It records every step in `activity`,
   checks for stop and pause every few seconds, and turns Hermes log warnings
   into plain words. Tested on the fake model (`harness/fake_model.py`) on
   the Acme test company, and live on acel with NVIDIA (planning and a
@@ -117,7 +120,12 @@ statements. Last updated 2026-10-07.
   `/drafts/<id>` (one draft in full with its review, every attempt, and
   Approve, Decline or Stop; Approvals and work orders link to it instead of
   showing drafts inline). Approvals also lists drafts the Reviewer is
-  checking now (In review), refreshing itself until they land.
+  checking now (In review), refreshing itself until they land. `/data`
+  (company data): the founder uploads CSVs (bank or accounting exports, up
+  to 2 MB and 2,000 rows, each row keeps its line number) or pulls from
+  Stripe with a restricted read-only key that is used once and never saved
+  (balance, 90 days of charges, active subscriptions as monthly amounts; no
+  customer names or emails), and picks which teams read each one.
 - Live bar (`LiveBar.tsx`) on the office, under the stat tiles, and on
   Activity: runner on or off (heartbeat file), which agents answer on their
   port, what is running now with timer and model, the model's latest trouble,

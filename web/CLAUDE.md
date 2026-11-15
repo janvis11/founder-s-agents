@@ -15,7 +15,9 @@ is plain CSS in `src/app/globals.css`.
   `/playbooks` and `/playbooks/[...slug]` (read and amend), `/ledger`
   (receipts), `/brain`, `/setup` (company essentials), `/export` (JSON
   backup route), `/activity` (briefs as step timelines, Stop), `/drafts/[id]`
-  (one draft in full, its review and attempts, Approve, Decline, Stop).
+  (one draft in full, its review and attempts, Approve, Decline, Stop),
+  `/data` (company data: CSV upload, read-only Stripe pull, preview,
+  remove).
   `actions.ts` holds every server action, including `stopBrief`,
   `stopWorkOrder` and `setPaused`. Sending a brief only saves it; the
   runner does the rest.
@@ -39,7 +41,8 @@ is plain CSS in `src/app/globals.css`.
   `playbooks.ts` reads and writes `../skills`, `agents.ts` checks the six
   gateways' `/health` and reads the runner's heartbeat file
   (`../harness/logs/runner.heartbeat`), `teams.ts`, `workOrders.ts`, `format.ts`, `diff.ts`,
-  `markdown.ts`, `rubric.ts`.
+  `markdown.ts`, `rubric.ts`, `csv.ts` (CSV reader that keeps each row's
+  line number).
 - `src/proxy.ts` (Next 16 name for middleware): `/` and `/signup` are
   open; `/new`, `/claim`, `/c/*` need a valid signed session; everything
   else also needs the `fc_company` cookie. It only checks the cookie

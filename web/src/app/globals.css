@@ -3342,3 +3342,43 @@ select.input option {
     flex: 0 1 min(24vw, 320px);
   }
 }
+
+/* Company data ------------------------------------------------------------ */
+.data-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.team-choice {
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.team-choice legend {
+  margin-bottom: 6px;
+}
+.data-preview {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.data-preview table {
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  min-width: 100%;
+}
+.data-preview th,
+.data-preview td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.data-preview th {
+  background: var(--bg-1);
+  font-weight: 600;
+}

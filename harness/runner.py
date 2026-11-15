@@ -56,6 +56,7 @@ MAX_WORK_ORDERS = 5
 MAX_ATTEMPTS = 3  # first draft plus two retries, then escalated
 CALL_TIMEOUT = 900  # free-tier models can take minutes per answer
 WATCH_EVERY = 3  # seconds between stop checks while an agent works
+MAX_DATASET_ROWS = 1500  # per work order, across the company's datasets
 
 LOGS = store.REPO_ROOT / "harness" / "logs"
 HEARTBEAT = LOGS / "runner.heartbeat"
@@ -340,7 +341,9 @@ PLAN_CONTRACT = """Reply with one JSON object and nothing else:
 brain_updates sections: company, product, icp, positioning, constraints, priorities (a list of at most 3).
 Only record a decision when the founder gave its reasoning and what would reopen it.
 At most 5 work orders. One team per work order. Use only skills listed in the catalogue.
-If the brief needs company facts the brain lacks, issue no work orders and ask for them in "reply"."""
+If the brief needs company facts the brain lacks (and the company data does not hold them), issue no
+work orders and ask for them in "reply". Teams get the COMPANY DATA listed above automatically; never
+ask the founder for numbers that are in it."""
 
 
 def plan_brief(conn, company: dict, brief: dict) -> None:
@@ -425,6 +428,8 @@ def _plan(conn, company: dict, brief: dict, watch: Watch) -> tuple[dict, dict]:
             section("BUSINESS RULES", store.read_skill("business_rules")),
             section("COMPANY BRAIN", brain),
             section("OPEN WORK ORDERS", open_orders or "none"),
+            section("COMPANY DATA (uploaded by the founder; teams listed get it with every work order)",
+                    data_on_file(conn) or "none uploaded"),
             section("TEAM CATALOGUE (team -> skill -> what it does)", team_catalogue()),
             section("FOUNDER'S BRIEF", brief["body"]),
             section("HOW TO ANSWER", PLAN_CONTRACT),
@@ -505,6 +510,41 @@ def work_order_sections(wo: dict) -> list[str]:
     for name, rows in datasets.items():
         parts.append(section(f"DATASET {name} (cite rows as {name}:<row>)", rows))
     return parts
+
+
+def data_on_file(conn) -> list[dict]:
+    """What the founder has uploaded, without the rows: for the Orchestrator."""
+    return [
+        {"name": r["name"], "teams": r["teams"], "rows": r["n"], "columns": r["columns"], "source": r["source"]}
+        for r in conn.execute(
+            "select name, teams, columns, source, jsonb_array_length(rows) as n from datasets order by name"
+        ).fetchall()
+    ]
+
+
+def with_datasets(conn, wo: dict) -> dict:
+    """The work order with the company's datasets for its team in inputs, as
+    the evals' fixtures carry them. Datasets already named in the inputs win."""
+    inputs = dict(wo["inputs"] or {})
+    if inputs.get("datasets"):
+        return wo
+    found, budget, cut = {}, MAX_DATASET_ROWS, []
+    for r in conn.execute("select name, teams, rows from datasets order by name").fetchall():
+        if wo["team"] not in (r["teams"] or []):
+            continue
+        rows = r["rows"] or []
+        if len(rows) > budget:
+            cut.append(f"{r['name']} (first {budget} of {len(rows)} rows)")
+            rows = rows[:budget]
+        budget -= len(rows)
+        if rows:
+            found[r["name"]] = rows
+    if not found:
+        return wo
+    inputs["datasets"] = found
+    if cut:
+        inputs["datasets_cut_short"] = "Not every row fit: " + "; ".join(cut) + ". Say so in limitations."
+    return {**wo, "inputs": inputs}
 
 
 def team_message(company_name: str, wo: dict, brain: dict, *, upstream=None, previous=None,
@@ -606,10 +646,11 @@ def run_work_order(conn, company: dict, wo: dict) -> None:
     failures = count_failures(conn, wo["id"])
     if previous and previous["verdict"] is None and previous["founder_decision"] is None:
         # Drafted before the runner stopped, never reviewed: review it now.
-        review(conn, company, wo, previous, failures)
+        review(conn, company, with_datasets(conn, wo), previous, failures)
         return
 
     team = wo["team"]
+    wo = with_datasets(conn, wo)
     upstream = []
     for dep in wo["depends_on"] or []:
         d = latest_draft(conn, dep)
