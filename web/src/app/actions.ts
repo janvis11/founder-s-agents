@@ -29,6 +29,7 @@ import { readPlaybook, readSharedPlaybook, resetPlaybook, writePlaybook } from "
 import type { CompanyBrain, Decision, Draft } from "@/lib/db";
 import { TEAMS, teamLabel } from "@/lib/teams";
 import { datasetName, parseCsv, type Table } from "@/lib/csv";
+import { TRUST_AFTER, isTrustable } from "@/lib/trust";
 
 // The dashboard binds to 127.0.0.1 (package.json). Every action inside a
 // company calls requireFounder(): signed in, live session, and a member of
@@ -747,6 +748,39 @@ export async function decideProposal(form: FormData): Promise<void> {
     inputs: { proposal_id: id },
     output: { value: p.value },
   });
+  refreshAll();
+}
+
+// Earned trust ----------------------------------------------------------------
+
+/** Let an internal playbook skip approval, once it has earned it. */
+export async function grantTrust(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireFounder();
+  const skill = text(form, "skill");
+  const reason = text(form, "reason");
+  if (!isTrustable(skill)) return { error: "Only internal playbooks can skip approval. Outside-facing work always waits for you." };
+  if (!reason) return { error: "Say why you trust it. The reason is kept with the change." };
+  const [row] = (await query(
+    `select count(*)::int as streak from drafts where skill = $1 and founder_decision = 'approved'
+       and decided_at > coalesce((select max(decided_at) from drafts where skill = $1 and founder_decision = 'declined'), 'epoch')`,
+    [skill],
+  )) as { streak: number }[];
+  if ((row?.streak ?? 0) < TRUST_AFTER)
+    return { error: `${skill} needs ${TRUST_AFTER} approvals in a row first; it has ${row?.streak ?? 0}.` };
+  await query("insert into trust (skill, reason) values ($1, $2) on conflict (skill) do update set reason = $2, granted_at = now()", [
+    skill,
+    reason,
+  ]);
+  await receipt("trust", `Trusted ${skill} to file internal work without approval`, { inputs: { reason } });
+  refreshAll();
+  return { ok: true, message: `${skill} now files internal work without waiting on you.` };
+}
+
+export async function revokeTrust(form: FormData): Promise<void> {
+  await requireFounder();
+  const skill = text(form, "skill");
+  const rows = (await query("delete from trust where skill = $1 returning skill", [skill])) as { skill: string }[];
+  if (rows.length) await receipt("trust", `Took back trust from ${skill}; its work waits for approval again`);
   refreshAll();
 }
 

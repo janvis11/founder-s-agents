@@ -347,6 +347,94 @@ export function listProposals(): Promise<Proposal[]> {
   );
 }
 
+export type WeekNumbers = {
+  briefs: number;
+  answered: number;
+  work_orders: number;
+  drafts: number;
+  passed_first_time: number;
+  reviewed_orders: number;
+  bounces: number;
+  escalated: number;
+  approved: number;
+  declined: number;
+  founder_actions: number;
+};
+
+/** The office's last seven days, from work orders, drafts and receipts. */
+export async function weekNumbers(): Promise<WeekNumbers> {
+  const rows = await q<WeekNumbers>(
+    `select
+       (select count(*)::int from briefs where created_at > now() - interval '7 days') as briefs,
+       (select count(*)::int from briefs where answered_at > now() - interval '7 days') as answered,
+       (select count(*)::int from work_orders where created_at > now() - interval '7 days') as work_orders,
+       (select count(*)::int from drafts where created_at > now() - interval '7 days') as drafts,
+       (select count(distinct work_order_id)::int from drafts
+         where created_at > now() - interval '7 days' and verdict = 'pass' and retry_count = 0) as passed_first_time,
+       (select count(distinct work_order_id)::int from drafts
+         where created_at > now() - interval '7 days' and verdict is not null) as reviewed_orders,
+       (select count(*)::int from drafts where created_at > now() - interval '7 days' and verdict = 'fail') as bounces,
+       (select count(*)::int from work_orders where status = 'escalated' and updated_at > now() - interval '7 days') as escalated,
+       (select count(*)::int from drafts where founder_decision = 'approved' and decided_at > now() - interval '7 days') as approved,
+       (select count(*)::int from drafts where founder_decision = 'declined' and decided_at > now() - interval '7 days') as declined,
+       (select count(*)::int from agent_run_logs where agent = 'founder' and created_at > now() - interval '7 days') as founder_actions`,
+  );
+  return rows[0];
+}
+
+export type TeamWeek = { team: string; drafts: number; passed: number; bounced: number };
+
+export function teamWeek(): Promise<TeamWeek[]> {
+  return q<TeamWeek>(
+    `select team, count(*)::int as drafts, count(*) filter (where verdict = 'pass')::int as passed,
+            count(*) filter (where verdict = 'fail')::int as bounced
+       from drafts where created_at > now() - interval '7 days' group by team order by team`,
+  );
+}
+
+export type ModelUse = { agent: string; model: string | null; calls: number; tokens: number };
+
+/** Tokens per agent and model over seven days, from the usage every receipt carries. */
+export function modelUse(): Promise<ModelUse[]> {
+  return q<ModelUse>(
+    `select agent, output->'usage'->>'model' as model, count(*)::int as calls,
+            coalesce(sum((output->'usage'->>'total_tokens')::numeric), 0)::int as tokens
+       from agent_run_logs
+      where agent <> 'founder' and output ? 'usage' and created_at > now() - interval '7 days'
+      group by 1, 2 order by tokens desc`,
+  );
+}
+
+export type Escalated = { id: string; team: string; summary: string | null; updated_at: Date };
+
+export function listEscalated(): Promise<Escalated[]> {
+  return q<Escalated>(
+    "select id, team, summary, updated_at from work_orders where status = 'escalated' order by updated_at desc",
+  );
+}
+
+export type TrustRow = { skill: string; streak: number; approvals: number; granted_at: Date | null; reason: string | null };
+
+/**
+ * Per playbook: approvals in a row since its last decline (latest drafts the
+ * founder decided), all approvals, and whether trust is granted.
+ */
+export function trustRows(): Promise<TrustRow[]> {
+  return q<TrustRow>(
+    `with decided as (
+       select skill, founder_decision, decided_at from drafts where founder_decision is not null
+     ), last_decline as (
+       select skill, max(decided_at) as at from decided where founder_decision = 'declined' group by skill
+     ), skills as (select skill from decided union select skill from trust)
+     select s.skill,
+            (select count(*)::int from decided d where d.skill = s.skill and d.founder_decision = 'approved'
+               and d.decided_at > coalesce((select at from last_decline l where l.skill = s.skill), 'epoch')) as streak,
+            (select count(*)::int from decided d where d.skill = s.skill and d.founder_decision = 'approved') as approvals,
+            t.granted_at, t.reason
+       from skills s left join trust t on t.skill = s.skill order by s.skill`,
+  );
+}
+
 /** Run a loader; turn an unreachable database into a value the page can render. */
 export async function attempt<T>(load: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: string }> {
   try {

@@ -3406,6 +3406,33 @@ select.input option {
   color: var(--dim);
 }
 
+/* Briefing ---------------------------------------------------------------- */
+.week-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 14px;
+}
+.week-tiles > div {
+  display: grid;
+  gap: 4px;
+}
+.week-tiles b {
+  font-family: var(--display);
+  font-size: 30px;
+  line-height: 1.1;
+}
+.week-tiles span {
+  color: var(--dim);
+  font-size: 14px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 .flagships {
   display: flex;
   gap: 12px;

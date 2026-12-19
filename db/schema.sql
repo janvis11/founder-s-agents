@@ -198,3 +198,13 @@ create table if not exists brain_proposals (
     decided_at timestamptz,
     created_at timestamptz not null default now()
 );
+
+-- Earned trust (ROADMAP phase 5): a playbook the founder lets skip approval
+-- for internal work, after its drafts were approved without a decline many
+-- times. Only internal playbooks qualify (runner TRUSTABLE); blocked never
+-- moves. Deleting the row takes the trust back.
+create table if not exists trust (
+    skill text primary key,
+    reason text not null check (length(trim(reason)) > 0),
+    granted_at timestamptz not null default now()
+);

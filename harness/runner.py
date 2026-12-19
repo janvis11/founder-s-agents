@@ -60,6 +60,11 @@ WATCH_EVERY = 3  # seconds between stop checks while an agent works
 MAX_DATASET_ROWS = 1500  # per work order, across the company's datasets
 # Run by the runner itself during onboarding; never offered to the Orchestrator.
 INTAKE_SKILLS = {"company_intake", "repo_intake"}
+# Internal work the founder may let skip approval once a playbook has earned
+# it (the `trust` table). Anything external-facing is never here; blocked
+# never moves. The dashboard holds the same list (web/src/lib/trust.ts).
+TRUSTABLE = {"runway_tracker", "fundraise_readiness", "scope_mvp", "diligence_brief", "positioning_check",
+             "product_design_direction"}
 
 LOGS = store.REPO_ROOT / "harness" / "logs"
 HEARTBEAT = LOGS / "runner.heartbeat"
@@ -375,6 +380,12 @@ def plan_brief(conn, company: dict, brief: dict) -> None:
         plan["reply"] = (plan.get("reply") or "") + f"\n\nNot recorded in the company brain: {error}."
 
     orders = plan.get("work_orders") or []
+    trusted = {r["skill"] for r in conn.execute("select skill from trust").fetchall()} & TRUSTABLE
+    lifted = []
+    for o in orders:
+        if o["tier"] == "approve" and o["skill"] in trusted:
+            o["tier"] = "auto"
+            lifted.append(o["skill"])
     ids = {o["ref"]: f"wo_{brief['id']}_{n}" for n, o in enumerate(orders, start=1)}
     if orders:
         values = [
@@ -402,7 +413,8 @@ def plan_brief(conn, company: dict, brief: dict) -> None:
     if orders:
         conn.execute("update briefs set response = %s where id = %s", (plan.get("reply"), brief["id"]))
         teams = ", ".join(label(o["team"]) for o in orders)
-        end(conn, activity, "done", f"Planned {len(orders)} work order(s): {teams}.")
+        trust_note = f" Trusted, so filed without approval: {', '.join(lifted)}." if lifted else ""
+        end(conn, activity, "done", f"Planned {len(orders)} work order(s): {teams}.{trust_note}")
     else:
         conn.execute(
             "update briefs set status = 'answered', response = %s, answered_at = now() where id = %s",
