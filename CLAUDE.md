@@ -108,10 +108,8 @@ python aloft.py
   MCP server find each company in `web/.data/companies.json`.
 - Live data: company **legro** (from before accounts, unclaimed: claim it
   at `/claim` with its name and old passcode); company **acel** created
-  through sign up on 2026-10-07, not by Claude. Test accounts
-  `founder-a@test.local` and `founder-b@test.local` with their two "Acme"
-  companies are still in the data; remove them on the next server restart
-  (see PROGRESS.md).
+  through sign up on 2026-10-07, not by Claude. No test accounts or
+  companies left (removed 2026-12-19).
 - Agents: six Hermes profiles (the Reviewer is the sixth) on the NVIDIA
   free tier, moved by `harness/runner.py`. The loop works end to end; stop,
   pause, the live bar, Activity and draft pages are built but not yet run.

@@ -3,7 +3,7 @@
 The current state of the project, one section per area. When something
 changes, edit the section that describes it so it states the new truth. Do
 not append a new entry below an outdated one, and do not keep superseded
-statements. Last updated 2026-11-15.
+statements. Last updated 2026-12-19.
 
 ## Playbooks and product docs
 
@@ -137,11 +137,10 @@ statements. Last updated 2026-11-15.
   - **acel** (`cxgo5c7magqm`), created through sign up on 2026-10-07 (not
     by Claude). Janvi's test company for the live loop: two briefs, one
     Finance work order.
-  - Test data to remove on the next restart (stop the server first): the
-    accounts `founder-a@test.local` and `founder-b@test.local`, their
-    companies `uy7vwjfragpo` and `zsp423u90ef3` ("Acme"), those folders and
-    their entries in `web/.data/companies.json`. `uy7vwjfragpo` also holds
-    the fake-model test runs (briefs 1 to 3).
+  - No test data: the two test accounts and their "Acme" companies were
+    removed on 2026-12-19 (a copy is in the temp folder,
+    `aloft-test-data-backup-2026-12-19`). Testing with the fake model now
+    needs a fresh company made through sign up.
 
 ## Dashboard (`web/`)
 
@@ -234,17 +233,16 @@ Follow ROADMAP.md (rewritten for D10). In order:
    pages; Company data (upload a bank CSV, then ask for runway);
    onboarding on Set up (a website, deck or repository, then accept or
    reject the proposed facts); Fundraise prep; Briefing; `python aloft.py`.
-2. Remove the test accounts and companies (see Database).
-3. Developer observability, agreed for later and never visible to founders:
+2. Developer observability, agreed for later and never visible to founders:
    trace every model call with OpenTelemetry (prompt, answer, model,
    latency, tokens, retries, nested brief > work order > call). Still to
    choose: Arize Phoenix running locally (traces plus evals, no Docker) or
    an `/ops` page in Aloft behind an operator key. Before hosting other
    founders, decide whether traces may hold company data.
-4. Run the first eval baseline (see Evals), then improve the weakest
+3. Run the first eval baseline (see Evals), then improve the weakest
    team's playbook against it. Also a Tavily key if DuckDuckGo search
    proves too unreliable.
-5. What is left of the roadmap: actions that run after approval (phase 4:
+4. What is left of the roadmap: actions that run after approval (phase 4:
    sending an approved email, opening GitHub issues, each defaulting to
    blocked until downgraded with a written reason); eval fixtures for the
    new fundraise playbooks; the hosted door (phase 6, see below). Launch
