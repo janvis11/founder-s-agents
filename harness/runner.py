@@ -550,8 +550,25 @@ def with_datasets(conn, wo: dict) -> dict:
     return {**wo, "inputs": inputs}
 
 
+def other_positions(conn, wo: dict) -> list[dict]:
+    """What the other teams said lately (passed drafts), so a team can see
+    when its own work disagrees and attach a contradiction block."""
+    rows = conn.execute(
+        """select distinct on (d.work_order_id) d.work_order_id, d.team, d.skill, d.summary, d.content
+             from drafts d
+            where d.team <> %s and d.verdict = 'pass' and d.work_order_id <> all(%s)
+              and coalesce(d.founder_decision, 'approved') = 'approved'
+              and d.created_at > now() - interval '60 days'
+            order by d.work_order_id, d.created_at desc, d.id desc""",
+        (wo["team"], [wo["id"], *(wo["depends_on"] or [])]),
+    ).fetchall()
+    rows = sorted(rows, key=lambda r: r["work_order_id"], reverse=True)[:6]
+    return [{"team": r["team"], "skill": r["skill"], "summary": r["summary"],
+             "body": str((r["content"] or {}).get("body") or "")[:800]} for r in rows]
+
+
 def team_message(company_name: str, wo: dict, brain: dict, *, upstream=None, previous=None,
-                 failures: int = 0) -> tuple[str, str]:
+                 failures: int = 0, others=None) -> tuple[str, str]:
     """What a team is sent for a work order, and a note for the activity line."""
     team, path = wo["team"], skill_path(wo["team"], wo["skill"])
     parts = [
@@ -563,6 +580,9 @@ def team_message(company_name: str, wo: dict, brain: dict, *, upstream=None, pre
     ]
     if upstream:
         parts.append(section("RESULTS OF EARLIER WORK ORDERS THIS ONE DEPENDS ON", upstream))
+    if others:
+        parts.append(section("WHAT OTHER TEAMS SAID RECENTLY (if your draft disagrees with any of this or with "
+                             "a recorded decision, attach a contradiction block; never resolve it yourself)", others))
     redo = ""
     if previous and previous.get("founder_decision") == "declined":
         redo = " (revising after you declined it)"
@@ -661,7 +681,7 @@ def run_work_order(conn, company: dict, wo: dict) -> None:
             upstream.append({"work_order": dep, "team": d["team"], "summary": d["summary"],
                              "body": d["content"].get("body")})
     message, redo = team_message(company["name"], wo, store.read_brain(conn), upstream=upstream,
-                                 previous=previous, failures=failures)
+                                 previous=previous, failures=failures, others=other_positions(conn, wo))
 
     activity = begin(conn, team, f"{label(team)} is drafting {wo['id']}: {wo['summary']}{redo}",
                      brief_id=wo["brief_id"], work_order_id=wo["id"])

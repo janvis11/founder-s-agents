@@ -44,6 +44,21 @@ def last_user_text(messages: list) -> str:
 def answer(text: str) -> str:
     if "Plan the founder's brief" in text:
         brief = text.split("=== FOUNDER'S BRIEF ===", 1)[-1].split("===", 1)[0].lower()
+        if "fundraise" in brief or "raise" in brief.split():
+            orders = [
+                ("a", "finance", "fundraise_readiness", "How much to raise and by when", "auto", []),
+                ("b", "technical", "diligence_brief", "What diligence will ask about the product", "auto", []),
+                ("c", "growth", "investor_narrative", "The story for investors", "approve", ["a"]),
+                ("d", "design", "pitch_deck", "The deck, slide by slide", "approve", ["a", "c"]),
+            ]
+            return json.dumps({
+                "classification": "execute",
+                "reply": "Fundraise prep: Finance sizes the raise first, then Growth and Design build on it.",
+                "brain_updates": {}, "new_decisions": [],
+                "work_orders": [{"ref": r, "team": team, "skill": skill, "summary": summary, "inputs": {},
+                                 "acceptance_criteria": ["Follows the playbook"], "tier": tier, "depends_on": deps}
+                                for r, team, skill, summary, tier, deps in orders],
+            })
         if "remember" in brief:
             return json.dumps({
                 "classification": "update",
@@ -74,6 +89,22 @@ def answer(text: str) -> str:
         }) + "\n```"
     if "Do the work order below" in text:
         team = re.search(r"You are the (\w+) team", text).group(1).lower()
+        if team == "growth" and "investor_narrative" in text:
+            # A constructed disagreement: Growth wants a bigger raise than Finance sized.
+            return json.dumps({
+                "status": "ok", "summary": "Investor story, with a disagreement on the ask",
+                "body": "Problem, solution and evidence from the company brain. The ask is Finance's figure.",
+                "citations": [{"claim": "what it does", "source": "company_brain.product.what_it_does"}],
+                "limitations": "No customer evidence recorded yet.",
+                "contradiction": {
+                    "with": "finance", "about": "the size of the raise",
+                    "their_position": "Raise 18 months of runway at today's burn.",
+                    "their_depends_on": "Burn holds at today's level.",
+                    "our_position": "Raise 24 months: outreach needs a hire Finance did not count.",
+                    "our_depends_on": "A growth hire in the next quarter.",
+                    "why_it_matters": "It changes the amount in every investor meeting.",
+                },
+            })
         if team == "growth":
             fixed = "REQUIRED FIXES" in text
             body = ("Our positioning says we help small businesses keep their ledgers. "

@@ -3405,3 +3405,11 @@ select.input option {
   font-size: 14px;
   color: var(--dim);
 }
+
+.flagships {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+}

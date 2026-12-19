@@ -750,6 +750,26 @@ export async function decideProposal(form: FormData): Promise<void> {
   refreshAll();
 }
 
+// Flagship plans --------------------------------------------------------------
+
+const FLAGSHIPS: Record<string, string> = {
+  fundraise:
+    "Fundraise prep: get me ready to raise. Finance: how much to raise and by when. Technical: what diligence will ask. " +
+    "Growth: the investor story. Design: the deck, slide by slide.",
+};
+
+/** One brief that runs as a plan across every team (orchestrator/planning, Flagship plans). */
+export async function sendFlagship(form: FormData): Promise<void> {
+  await requireFounder();
+  const body = FLAGSHIPS[text(form, "flagship")];
+  if (!body) return;
+  const [brief] = (await query("insert into briefs (body) values ($1) returning id", [body])) as { id: number }[];
+  await receipt("brief", `Sent brief ${brief.id} to the Orchestrator: ${text(form, "flagship")} prep`, {
+    inputs: { brief_id: brief.id },
+  });
+  refreshAll();
+}
+
 /** Drop this company's amended copy; its teams follow the shared playbook again. */
 export async function resetPlaybookAction(form: FormData): Promise<void> {
   const company = await requireFounder();

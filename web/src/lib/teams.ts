@@ -28,10 +28,16 @@ export const TEAM_ROLE: Record<string, string> = {
 // Instance -> playbooks synced into it (scripts/_profiles.py).
 export const INSTANCE_PLAYBOOKS: Record<string, string[]> = {
   orchestrator: ["business_rules", "orchestrator/planning"],
-  growth: ["business_rules", "growth/outreach_draft", "growth/positioning_check", "growth/company_intake"],
-  technical: ["business_rules", "technical/scope_mvp", "technical/repo_intake"],
-  finance: ["business_rules", "finance/runway_tracker"],
-  design: ["business_rules", "design/product_design_direction", "design/brand_identity"],
+  growth: [
+    "business_rules",
+    "growth/outreach_draft",
+    "growth/positioning_check",
+    "growth/investor_narrative",
+    "growth/company_intake",
+  ],
+  technical: ["business_rules", "technical/scope_mvp", "technical/diligence_brief", "technical/repo_intake"],
+  finance: ["business_rules", "finance/runway_tracker", "finance/fundraise_readiness"],
+  design: ["business_rules", "design/product_design_direction", "design/brand_identity", "design/pitch_deck"],
   reviewer: ["business_rules", "review_rubric"],
 };
 

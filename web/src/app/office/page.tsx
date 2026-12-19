@@ -16,6 +16,7 @@ import { Dispute } from "@/components/Dispute";
 import { Manifest } from "@/components/Manifest";
 import { Wire } from "@/components/Wire";
 import { BriefForm } from "@/components/forms";
+import { sendFlagship } from "@/app/actions";
 import { Office } from "@/components/office/Office";
 import { LiveBar } from "@/components/LiveBar";
 import { StopBrief } from "@/components/StopControls";
@@ -113,6 +114,13 @@ export default async function Home() {
       <div className="desk">
         <div className="stack">
           <BriefForm />
+          <form action={sendFlagship} className="flagships">
+            <input type="hidden" name="flagship" value="fundraise" />
+            <span className="mono muted">one brief, every team:</span>
+            <button type="submit" className="btn btn-quiet">
+              Fundraise prep
+            </button>
+          </form>
 
           {briefs.length > 0 && (
             <section aria-labelledby="dispatch-log">

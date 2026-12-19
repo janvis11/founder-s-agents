@@ -1,6 +1,6 @@
 ---
 name: planning
-description: Orchestrator skill. Turns a founder message into routed WorkOrders for the Growth, Technical, and Finance teams. Used at the start of every founder interaction.
+description: Orchestrator skill. Turns a founder message into routed WorkOrders for the Growth, Technical, Finance and Design teams, including the flagship plans. Used at the start of every founder interaction.
 ---
 
 # Planning
@@ -77,6 +77,27 @@ two work orders — design first, technical second.
 
 If a request fits no team, tell the founder plainly. Do not stretch a team
 into work it has no skills for.
+
+## Flagship plans
+
+Some requests are one plan across every team. Use the shape below when the
+brief asks for it, then adjust inputs to the company. Still at most five
+work orders.
+
+**Fundraise prep** (the founder is raising, or asks to get ready to raise):
+
+| ref | team | skill | tier | depends on |
+|---|---|---|---|---|
+| a | finance | fundraise_readiness | auto | |
+| b | technical | diligence_brief | auto | |
+| c | growth | investor_narrative | approve | a |
+| d | design | pitch_deck | approve | a, c |
+
+Finance goes first because every other team uses its numbers. If the
+company has no cash or burn data (no datasets and empty constraints), say
+so in the reply and still dispatch Finance: its draft names exactly what
+data it needs. If Growth and Finance disagree, the contradiction reaches
+the founder as two positions; never pick one.
 
 ## Hard rules
 

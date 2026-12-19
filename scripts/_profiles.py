@@ -22,22 +22,23 @@ TEAMS = {
         "tools": [],
     },
     "growth": {
-        "skills": ["business_rules", "growth/outreach_draft", "growth/positioning_check", "growth/company_intake"],
+        "skills": ["business_rules", "growth/outreach_draft", "growth/positioning_check", "growth/investor_narrative",
+                   "growth/company_intake"],
         "port": 8643,
         "tools": ["web"],
     },
     "technical": {
-        "skills": ["business_rules", "technical/scope_mvp", "technical/repo_intake"],
+        "skills": ["business_rules", "technical/scope_mvp", "technical/diligence_brief", "technical/repo_intake"],
         "port": 8644,
         "tools": ["web"],
     },
     "finance": {
-        "skills": ["business_rules", "finance/runway_tracker"],
+        "skills": ["business_rules", "finance/runway_tracker", "finance/fundraise_readiness"],
         "port": 8645,
         "tools": ["web"],
     },
     "design": {
-        "skills": ["business_rules", "design/product_design_direction", "design/brand_identity"],
+        "skills": ["business_rules", "design/product_design_direction", "design/brand_identity", "design/pitch_deck"],
         "port": 8646,
         "tools": ["web"],
     },
