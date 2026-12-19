@@ -10,7 +10,11 @@
   (one row per agent step, written by `harness/runner.py`), `office_state`
   (one row: paused), `datasets` (the founder's CSV uploads and Stripe
   pulls; `rows` is a list of objects each with a `row` number, `teams` says
-  which teams the runner hands it to).
+  which teams the runner hands it to), `intake` (onboarding sources: a
+  website, repository or uploaded deck in `file`, read by the runner) and
+  `brain_proposals` (a field, value and quote from a source; only accepted
+  ones are written to company_brain), `trust` (internal playbooks the
+  founder lets skip approval, each with a reason).
 - Teams allowed: growth, technical, finance, design. Work order status:
   pending, in_progress, done, bounced, escalated, stopped. Brief status:
   sent, working, answered, broken, stopped. Tiers: auto, approve, blocked.

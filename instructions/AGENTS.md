@@ -14,7 +14,7 @@ separate Hermes agent instances, sharing one company. Hosted or self-hosted
 | Finance | Money. | Runway, burn, pricing, unit economics |
 | Design | Product design for the founder's own product (software interface or physical object) plus brand and visual identity. | Design direction, design critique, brand/visual identity system |
 
-Five Hermes processes. Separate instances, not one agent with many skills:
+Six Hermes processes (the five above plus the Reviewer). Separate instances, not one agent with many skills:
 skill folders stay coherent, and one team can be restarted or upgraded without
 touching the others.
 
@@ -93,10 +93,13 @@ checked by the Reviewer on every single Draft.
 - `harness/runner.py`: moves the work between them (plan, draft, review,
   answer), writes every result to the company's database, records each
   step in `activity`, and honours the founder's Stop and Pause. Agents
-  never touch a database. Model
-  provider today is AWS Bedrock; any model key (Anthropic API, OpenRouter,
-  Bedrock, local) is ROADMAP phase 1. Cheap model for routing and review,
-  strong model for team work.
+  never touch a database. It also hands each team the company data meant
+  for it (`datasets`) and runs onboarding: `harness/intake.py` reads the
+  founder's website, pitch deck or public GitHub repository, a team
+  proposes company_brain fields with the exact quote each came from, and
+  proposals whose quote is not in the source are dropped. Any model key
+  (NVIDIA free tier today; Gemini, OpenRouter, Anthropic, Bedrock).
+  Cheap model for review, strong model for team work.
 - Next.js: the founder dashboard (office, approvals, playbooks, receipts,
   company brain)
 - Postgres, one database per company (embedded PGlite today, see

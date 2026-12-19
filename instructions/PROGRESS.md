@@ -3,14 +3,20 @@
 The current state of the project, one section per area. When something
 changes, edit the section that describes it so it states the new truth. Do
 not append a new entry below an outdated one, and do not keep superseded
-statements. Last updated 2026-10-07.
+statements. Last updated 2026-11-15.
 
 ## Playbooks and product docs
 
 - Playbooks in `skills/`: business_rules, review_rubric,
   orchestrator/planning, growth/outreach_draft, growth/positioning_check,
-  technical/scope_mvp, finance/runway_tracker,
-  design/product_design_direction, design/brand_identity.
+  growth/investor_narrative, growth/company_intake, technical/scope_mvp,
+  technical/diligence_brief, technical/repo_intake, finance/runway_tracker,
+  finance/fundraise_readiness, design/product_design_direction,
+  design/brand_identity, design/pitch_deck. The two intake playbooks are
+  run by the runner during onboarding and never offered to the
+  Orchestrator. orchestrator/planning has a Flagship plans section; the
+  first is fundraise prep (Finance sizes the raise, Technical prepares
+  diligence, Growth writes the investor story, Design lays out the deck).
 - Product docs in `instructions/` (PRODUCT, AGENTS, ROADMAP, DECISIONS
   D1 to D10, GLOSSARY, EVALS, SKILL_AUTHORING, CLAUDE). Dashboard design
   guidance in `meta/`.
@@ -40,7 +46,30 @@ statements. Last updated 2026-10-07.
   to `skills/` apply on the next step, and hands each team the company data
   meant for it (`datasets`, up to 1,500 rows per work order) as its own
   section to cite by row; the Orchestrator sees what data is on file so it
-  does not ask for numbers that are there. It records every step in `activity`,
+  does not ask for numbers that are there.
+- Onboarding (ROADMAP phase 3), built and checked with the fake model: on
+  Set up the founder gives a website, a pitch deck (PDF, .txt or .md, read
+  with `pypdf`) or a public GitHub repository. The runner reads it
+  (`harness/intake.py`; public addresses only, never this machine or a
+  private network), Growth (website, deck) or Technical (repository)
+  proposes company_brain fields each with the quote it came from, and the
+  runner drops any proposal whose quote is not in the source or whose
+  field or value is not allowed. Nothing reaches the brain until the
+  founder accepts it. Stripe and bank data come in through Company data,
+  not onboarding.
+- Cross-team coordination (ROADMAP phase 5), built and checked with the
+  fake model: every team is shown what the other teams said lately
+  (passed drafts from the last 60 days) and attaches a contradiction block
+  when its work disagrees; the Orchestrator's answer puts disagreements
+  first, unresolved. Fundraise prep runs as one plan from one brief (or the
+  Fundraise prep button on the office); a constructed Finance versus Growth
+  disagreement on the size of the raise reached the founder as two
+  positions. Earned trust: after 5 approvals in a row an internal playbook
+  (runway_tracker, fundraise_readiness, scope_mvp, diligence_brief,
+  positioning_check, product_design_direction) can be let file work without
+  approval, with a reason (`trust` table); the runner turns its approve
+  work orders into auto. Outside-facing work always waits; blocked never
+  moves. It records every step in `activity`,
   checks for stop and pause every few seconds, and turns Hermes log warnings
   into plain words. Tested on the fake model (`harness/fake_model.py`) on
   the Acme test company, and live on acel with NVIDIA (planning and a
@@ -50,6 +79,20 @@ statements. Last updated 2026-10-07.
 - Start: `python scripts/configure_instances.py`, then
   `python scripts/start_agents.py --company <slug>` (acel is
   `cxgo5c7magqm`); the dashboard must be running. Logs in `harness/logs/`.
+- Self-hosted door (ROADMAP phase 6), written, not yet run end to end:
+  `python aloft.py` checks Python, Node and Hermes, creates `.env` from the
+  example and asks for one model key (or `--fake`), sets up the runner's
+  Python environment, npm packages and the six agent profiles, then starts
+  the dashboard, the agents and the runner together; Ctrl+C stops all. It
+  refuses to start when something already runs on port 3000, so two
+  dashboards never open the same company data.
+- Per-company playbooks: `skills/` is the shared default. Amending a
+  playbook from the dashboard saves this company's own copy in
+  `web/.data/companies/<id>/skills/` and changes only its teams; the
+  runner reads the company's copy first (`store.read_skill`), and "Go back
+  to the shared version" drops the copy (recorded in the register). Edits
+  made before this change were written to `skills/` itself and stay
+  there.
 
 ## Evals (ROADMAP phase 2)
 
@@ -125,7 +168,16 @@ statements. Last updated 2026-10-07.
   to 2 MB and 2,000 rows, each row keeps its line number) or pulls from
   Stripe with a restricted read-only key that is used once and never saved
   (balance, 90 days of charges, active subscriptions as monthly amounts; no
-  customer names or emails), and picks which teams read each one.
+  customer names or emails), and picks which teams read each one. Set up
+  (`/setup`) starts with "Start from what you have" (website, deck,
+  repository) and lists the facts the teams propose, each with its quote and
+  what it would replace, to Accept or Reject; the typed form is below.
+  `/briefing`: what needs the founder now (disagreements first, then
+  approvals, held work, escalations, facts to confirm, broken briefs),
+  the last seven days from the receipts (briefs answered, drafts, first-time
+  review pass rate, bounces, approvals, model tokens by agent and model) and
+  earned trust per playbook. The office has a Fundraise prep button under
+  the brief form.
 - Live bar (`LiveBar.tsx`) on the office, under the stat tiles, and on
   Activity: runner on or off (heartbeat file), which agents answer on their
   port, what is running now with timer and model, the model's latest trouble,
@@ -177,8 +229,11 @@ statements. Last updated 2026-10-07.
 
 Follow ROADMAP.md (rewritten for D10). In order:
 
-1. Janvi tests stop, pause, the live bar, Activity and draft pages on acel,
-   and fills acel's ICP and messaging so Growth and Design get work.
+1. Janvi tests on acel with the real model what is so far checked only
+   with the fake model: stop, pause, the live bar, Activity and draft
+   pages; Company data (upload a bank CSV, then ask for runway);
+   onboarding on Set up (a website, deck or repository, then accept or
+   reject the proposed facts); Fundraise prep; Briefing; `python aloft.py`.
 2. Remove the test accounts and companies (see Database).
 3. Developer observability, agreed for later and never visible to founders:
    trace every model call with OpenTelemetry (prompt, answer, model,
@@ -187,23 +242,22 @@ Follow ROADMAP.md (rewritten for D10). In order:
    an `/ops` page in Aloft behind an operator key. Before hosting other
    founders, decide whether traces may hold company data.
 4. Run the first eval baseline (see Evals), then improve the weakest
-   team's playbook against it. Also: per-company playbook edits, and a
-   Tavily key if DuckDuckGo search proves too unreliable.
-5. Then ROADMAP phases 3 to 6: onboarding that ingests the company,
-   connectors one team per cycle (Finance first), cross-team coordination
-   with fundraise prep as the first flagship workflow, and the two doors.
-   No new dashboard surface until the loop behind it works.
+   team's playbook against it. Also a Tavily key if DuckDuckGo search
+   proves too unreliable.
+5. What is left of the roadmap: actions that run after approval (phase 4:
+   sending an approved email, opening GitHub issues, each defaulting to
+   blocked until downgraded with a written reason); eval fixtures for the
+   new fundraise playbooks; the hosted door (phase 6, see below). Launch
+   and the weekly founder briefing as further flagship plans.
 
 ## Many companies and accounts (D8, D9): what is left
 
 Built: accounts, sign in and sign up, your offices, a database per company
-served for the agents, isolation between founders, claim for legro, and
-company routing (the runner and every MCP tool name their company).
+served for the agents, isolation between founders, claim for legro,
+company routing (the runner and every MCP tool name their company), and
+per-company playbook copies.
 
 Still to do:
-- Per-company playbook edits: `skills/` stays the shared default; a
-  company's amendments are saved in its own folder and only change its own
-  teams.
 - Possibly later: invite a co-founder's account into a company.
 - Hosted door (D10, ROADMAP phase 6), not started: needs HTTPS, email
   verification, edge rate limiting, a security review, and a database setup

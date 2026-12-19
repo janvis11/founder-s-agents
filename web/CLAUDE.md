@@ -13,11 +13,13 @@ is plain CSS in `src/app/globals.css`.
   into one of your companies, `/office` office home, `/approvals` (in
   review, waiting on you, held, filed, decided), `/work-orders/[id]`,
   `/playbooks` and `/playbooks/[...slug]` (read and amend), `/ledger`
-  (receipts), `/brain`, `/setup` (company essentials), `/export` (JSON
+  (receipts), `/brain`, `/setup` (onboarding sources, proposed facts to
+  accept or reject, and the essentials form), `/export` (JSON
   backup route), `/activity` (briefs as step timelines, Stop), `/drafts/[id]`
   (one draft in full, its review and attempts, Approve, Decline, Stop),
   `/data` (company data: CSV upload, read-only Stripe pull, preview,
-  remove).
+  remove), `/briefing` (needs you now, the week from receipts, earned
+  trust).
   `actions.ts` holds every server action, including `stopBrief`,
   `stopWorkOrder` and `setPaused`. Sending a brief only saves it; the
   runner does the rest.
@@ -38,11 +40,14 @@ is plain CSS in `src/app/globals.css`.
   `sql.ts` one database per company (`query` uses `currentCompany()`, which
   checks membership; `queryFor(id)` an explicit one); `db.ts` typed
   queries; `lock.ts` old passcodes, used only to claim; `office.ts` maps work orders onto rooms,
-  `playbooks.ts` reads and writes `../skills`, `agents.ts` checks the six
+  `playbooks.ts` reads `../skills` (the shared default) and the company's
+  own copies in `.data/companies/<id>/skills/` (amendments write there,
+  never to `../skills`), `agents.ts` checks the six
   gateways' `/health` and reads the runner's heartbeat file
   (`../harness/logs/runner.heartbeat`), `teams.ts`, `workOrders.ts`, `format.ts`, `diff.ts`,
   `markdown.ts`, `rubric.ts`, `csv.ts` (CSV reader that keeps each row's
-  line number).
+  line number), `trust.ts` (which playbooks may earn trust; same list as
+  TRUSTABLE in `harness/runner.py`).
 - `src/proxy.ts` (Next 16 name for middleware): `/` and `/signup` are
   open; `/new`, `/claim`, `/c/*` need a valid signed session; everything
   else also needs the `fc_company` cookie. It only checks the cookie

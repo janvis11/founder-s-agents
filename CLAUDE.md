@@ -35,10 +35,12 @@ Product intent, architecture and rules live in `instructions/`
 | `web/` | Next.js 16 dashboard. See `web/CLAUDE.md` |
 | `harness/runner.py` | The loop: brief, plan, team drafts, review, answer; activity, stop, pause |
 | `harness/store.py` | Opens a company's database, brain updates, receipts |
+| `harness/intake.py` | Onboarding: reads a website, deck or GitHub repo into text, checks quotes |
 | `harness/fake_model.py` | Scripted stand-in model for testing the loop for free |
 | `harness/mcp_server.py` | MCP tools over a named company, for using an agent by hand |
 | `scripts/` | `configure_instances.py` (model, tools, profiles), `sync_skills.py`, `start_agents.py`, `check_model.py` |
 | `evals/` | Practice companies with planted problems; `run.py` scores every team. See `instructions/EVALS.md` |
+| `aloft.py` | Self-hosted in one command: sets up what is missing, starts dashboard, agents and runner |
 | `cli.py` | Send a raw message to the Orchestrator gateway (bypasses the runner) |
 
 ## Run it
@@ -64,6 +66,14 @@ python scripts/start_agents.py --company cxgo5c7magqm
 
 The model key lives in `.env` (`NVIDIA_API_KEY`, free tier). The gateway
 ports 8642 to 8647 are not web pages (404 in a browser is normal).
+
+Or everything at once, the way a self-hosting founder would (sets up the
+Python environment, npm packages and agent profiles first; `--fake` needs
+no key, `--skip-setup` starts straight away):
+
+```
+python aloft.py
+```
 
 ## How Janvi wants work done
 
@@ -91,7 +101,9 @@ ports 8642 to 8647 are not web pages (404 in a browser is normal).
   office" with the founder's charter, your offices, open another office,
   claim an office from before accounts, office at `/office`, approvals,
   work orders, playbooks with amendments, receipts, company brain, company
-  essentials, company data from CSV or Stripe, backup export).
+  essentials with onboarding from a website, deck or repository, company
+  data from CSV or Stripe, briefing with the week and earned trust,
+  fundraise prep button, backup export).
 - Database: one per company, served on its own port; the runner and the
   MCP server find each company in `web/.data/companies.json`.
 - Live data: company **legro** (from before accounts, unclaimed: claim it
@@ -106,6 +118,13 @@ ports 8642 to 8647 are not web pages (404 in a browser is normal).
   Janvi starts the agents herself: give her the commands, do not run them.
 - Evals (ROADMAP phase 2): `evals/run.py` and three practice companies are
   built and checked offline; the first real baseline is not run yet.
+- Built on 2026-11-15 and checked only with the fake model so far:
+  company data (CSV, Stripe) handed to the teams, onboarding from a
+  website, deck or repository (phase 3), teams seeing each other's
+  positions, fundraise prep across all four teams, Briefing and earned
+  trust (phase 5), per-company playbook copies, and `aloft.py` (phase 6,
+  self-hosted). Not built: actions that run after approval (phase 4) and
+  the hosted door.
 - Direction (D10, 2026-10-07): all four teams stay and deepen one at a
   time; lead on one company shared by every team, then trust, then
   editable playbooks; two doors, hosted and self-hosted. Build order in
@@ -116,5 +135,4 @@ ports 8642 to 8647 are not web pages (404 in a browser is normal).
 
 - Developer observability (traces, evals) agreed for later; Arize Phoenix
   or an `/ops` page still to choose (PROGRESS.md, next steps). D10 approved
-  on 2026-10-07. Still to do for many companies: per-company playbook
-  edits.
+  on 2026-10-07.
