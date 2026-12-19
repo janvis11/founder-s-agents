@@ -5,6 +5,8 @@ import { lineDiff, diffCounts } from "@/lib/diff";
 import { stamp } from "@/lib/format";
 import { renderMarkdown } from "@/lib/markdown";
 import { GROUP_ORDER, changedSections, listPlaybooks, readPlaybook } from "@/lib/playbooks";
+import { currentCompany } from "@/lib/sql";
+import { resetPlaybookAction } from "@/app/actions";
 import { instancesUsing, teamLabel } from "@/lib/teams";
 import { AmendmentDesk } from "@/components/AmendmentDesk";
 import { DiffView } from "@/components/DiffView";
@@ -25,15 +27,16 @@ export default async function PlaybookPage(props: PageProps<"/playbooks/[...slug
   const { slug: parts } = await props.params;
   const search = await props.searchParams;
   const slug = parts.join("/");
+  const company = await currentCompany();
   let playbook;
   try {
-    playbook = await readPlaybook(slug);
+    playbook = await readPlaybook(slug, company);
   } catch {
     notFound();
   }
   if (!playbook) notFound();
 
-  const [all, register] = await Promise.all([listPlaybooks(), attempt(() => listAmendments(slug))]);
+  const [all, register] = await Promise.all([listPlaybooks(company), attempt(() => listAmendments(slug))]);
   const amending = search.amend === "1";
   const justAmended = typeof search.amended === "string" ? Number(search.amended) : null;
   const usedBy = instancesUsing(slug).map(teamLabel);
@@ -78,7 +81,20 @@ export default async function PlaybookPage(props: PageProps<"/playbooks/[...slug
           <span>{playbook.file}</span>
           <span>used by {usedBy.join(", ") || "no instance"}</span>
           {latest && <span>last amended {stamp(latest.created_at)}</span>}
+          {playbook.own && (
+            <form action={resetPlaybookAction} style={{ display: "inline" }}>
+              <input type="hidden" name="slug" value={slug} />
+              <button type="submit" className="btn btn-quiet" style={{ padding: "2px 10px", fontSize: 12 }}>
+                Go back to the shared version
+              </button>
+            </form>
+          )}
         </div>
+        <p className="muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
+          {playbook.own
+            ? "Amended for this company only. Your other companies follow the shared version."
+            : "The shared version. Amending it makes a copy for this company only."}
+        </p>
 
         {amending ? (
           register.ok ? (
@@ -123,7 +139,7 @@ export default async function PlaybookPage(props: PageProps<"/playbooks/[...slug
           <p className="empty">The register is kept in the database, which is not answering.</p>
         ) : register.value.length === 0 ? (
           <div className="empty">
-            <p>No amendments yet. This playbook is as written in the repo.</p>
+            <p>No amendments yet for this company. This playbook is the shared version.</p>
             {!amending && (
               <Link href={`/playbooks/${slug}?amend=1`} className="btn btn-quiet">
                 Amend this playbook

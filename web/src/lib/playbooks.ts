@@ -1,7 +1,11 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { companyDir } from "./companies";
 
-// skills/ lives at the repo root, one level above web/.
+// skills/ lives at the repo root, one level above web/, and is the shared
+// default every company starts from. A company's amendments are saved as its
+// own copy in web/.data/companies/<id>/skills/<slug>/SKILL.md and change only
+// that company's teams (harness/store.py read_skill reads the same place).
 export const SKILLS_ROOT = path.resolve(process.cwd(), "..", "skills");
 
 export type PlaybookRef = {
@@ -17,6 +21,8 @@ export type PlaybookRef = {
 export type Section = { heading: string | null; body: string };
 
 export type Playbook = PlaybookRef & {
+  /** True when this company has its own amended copy. */
+  own: boolean;
   raw: string;
   /** Repo-relative file path, shown as record. */
   file: string;
@@ -26,6 +32,12 @@ export type Playbook = PlaybookRef & {
 };
 
 export const GROUP_ORDER = ["shared", "orchestrator", "growth", "technical", "finance", "design"];
+
+/** This company's own copy of a playbook (it may not exist). */
+export function companySkillFile(company: string, slug: string): string {
+  skillFile(slug); // validates the slug
+  return path.join(companyDir(company), "skills", slug, "SKILL.md");
+}
 
 /** Resolve a slug to its SKILL.md, refusing anything outside skills/. */
 export function skillFile(slug: string): string {
@@ -57,7 +69,7 @@ export function parseFrontmatter(raw: string): { meta: Record<string, string>; r
   return { meta, rest: raw.slice(match[0].length) };
 }
 
-export function parsePlaybook(slug: string, raw: string): Playbook {
+export function parsePlaybook(slug: string, raw: string, own = false): Playbook {
   const { meta, rest } = parseFrontmatter(raw);
   const lines = rest.split(/\r?\n/);
   let title = meta.name ?? slug;
@@ -87,41 +99,63 @@ export function parsePlaybook(slug: string, raw: string): Playbook {
     name: meta.name ?? slug.split("/").pop()!,
     description: meta.description ?? "",
     title,
+    own,
     raw,
-    file: `skills/${slug}/SKILL.md`,
+    file: own ? `this company's copy of skills/${slug}/SKILL.md` : `skills/${slug}/SKILL.md`,
     lead: lead.join("\n").trim(),
     sections,
   };
 }
 
-export async function readPlaybook(slug: string): Promise<Playbook | null> {
+async function readOr(file: string): Promise<string | null> {
   try {
-    return parsePlaybook(slug, await fs.readFile(skillFile(slug), "utf8"));
+    return await fs.readFile(file, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
 }
 
-export async function writePlaybook(slug: string, text: string): Promise<void> {
-  await fs.writeFile(skillFile(slug), text, "utf8");
+/** The company's own copy if it has one, otherwise the shared playbook. */
+export async function readPlaybook(slug: string, company?: string | null): Promise<Playbook | null> {
+  const own = company ? await readOr(companySkillFile(company, slug)) : null;
+  if (own !== null) return parsePlaybook(slug, own, true);
+  const shared = await readOr(skillFile(slug));
+  return shared === null ? null : parsePlaybook(slug, shared);
 }
 
-/** Every SKILL.md under skills/, one or two levels deep. */
-export async function listPlaybooks(): Promise<PlaybookRef[]> {
-  const refs: PlaybookRef[] = [];
+/** The shared version, whatever the company has. */
+export async function readSharedPlaybook(slug: string): Promise<Playbook | null> {
+  return readPlaybook(slug, null);
+}
+
+/** Save an amendment as this company's own copy; skills/ stays the shared default. */
+export async function writePlaybook(slug: string, text: string, company: string): Promise<void> {
+  const file = companySkillFile(company, slug);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, text, "utf8");
+}
+
+/** Drop the company's copy so its teams follow the shared playbook again. */
+export async function resetPlaybook(slug: string, company: string): Promise<void> {
+  await fs.rm(companySkillFile(company, slug), { force: true });
+}
+
+/** Every SKILL.md under skills/, one or two levels deep, as this company sees it. */
+export async function listPlaybooks(company?: string | null): Promise<(PlaybookRef & { own: boolean })[]> {
+  const refs: (PlaybookRef & { own: boolean })[] = [];
   const entries = await fs.readdir(SKILLS_ROOT, { withFileTypes: true });
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const top = path.join(SKILLS_ROOT, entry.name);
     const children = await fs.readdir(top, { withFileTypes: true });
     if (children.some((c) => c.isFile() && c.name === "SKILL.md")) {
-      const pb = await readPlaybook(entry.name);
+      const pb = await readPlaybook(entry.name, company);
       if (pb) refs.push(strip(pb));
     }
     for (const child of children) {
       if (!child.isDirectory()) continue;
-      const pb = await readPlaybook(`${entry.name}/${child.name}`);
+      const pb = await readPlaybook(`${entry.name}/${child.name}`, company);
       if (pb) refs.push(strip(pb));
     }
   }
@@ -131,9 +165,9 @@ export async function listPlaybooks(): Promise<PlaybookRef[]> {
   );
 }
 
-function strip(pb: Playbook): PlaybookRef {
-  const { slug, group, name, description, title } = pb;
-  return { slug, group, name, description, title };
+function strip(pb: Playbook): PlaybookRef & { own: boolean } {
+  const { slug, group, name, description, title, own } = pb;
+  return { slug, group, name, description, title, own };
 }
 
 /** Headings of sections whose text differs between two versions of a playbook. */

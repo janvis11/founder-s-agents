@@ -910,6 +910,7 @@ def main() -> None:
             if args.company and company["slug"] != args.company:
                 continue
             try:
+                store.active_company = company["slug"]
                 with store.connect(company) as conn:
                     if company["slug"] not in recovered:
                         recover(conn)

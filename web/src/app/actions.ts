@@ -25,7 +25,7 @@ import { addCompany, getCompany, listCompanies, renameCompany } from "@/lib/comp
 import { checkOldPasscode, retireOldPasscode } from "@/lib/lock";
 import { COMPANY_COOKIE, COOKIE_OPTIONS, SESSION_COOKIE, issueToken, readToken } from "@/lib/session";
 import { currentCompany, query, queryFor } from "@/lib/sql";
-import { readPlaybook, writePlaybook } from "@/lib/playbooks";
+import { readPlaybook, readSharedPlaybook, resetPlaybook, writePlaybook } from "@/lib/playbooks";
 import type { CompanyBrain, Decision, Draft } from "@/lib/db";
 import { TEAMS, teamLabel } from "@/lib/teams";
 import { datasetName, parseCsv, type Table } from "@/lib/csv";
@@ -498,14 +498,14 @@ export async function setupCompany(_prev: FormState, form: FormData): Promise<Fo
 // Playbooks -------------------------------------------------------------------
 
 export async function amendPlaybook(_prev: FormState, form: FormData): Promise<FormState> {
-  await requireFounder();
+  const company = await requireFounder();
   const slug = text(form, "slug");
   const reason = text(form, "reason");
   const after = String(form.get("text") ?? "").replace(/\r\n/g, "\n");
   const baseline = String(form.get("baseline") ?? "").replace(/\r\n/g, "\n");
   if (!reason) return { error: "Give the reason for this amendment. It is kept in the register." };
 
-  const current = await readPlaybook(slug);
+  const current = await readPlaybook(slug, company);
   if (!current) return { error: `There is no playbook at skills/${slug}/SKILL.md.` };
   const before = current.raw.replace(/\r\n/g, "\n");
   if (before !== baseline) {
@@ -522,8 +522,8 @@ export async function amendPlaybook(_prev: FormState, form: FormData): Promise<F
      values ($1, $2, $3, $4) returning id`,
     [slug, reason, before, after],
   )) as { id: number }[];
-  await writePlaybook(slug, after);
-  await receipt(slug.split("/").pop()!, `Amended playbook skills/${slug}/SKILL.md`, {
+  await writePlaybook(slug, after, company);
+  await receipt(slug.split("/").pop()!, `Amended this company's playbook ${slug}`, {
     inputs: { amendment_id: row.id, reason },
   });
   refreshAll();
@@ -684,4 +684,21 @@ export async function pullStripe(_prev: FormState, form: FormData): Promise<Form
   } catch (error) {
     return { error: `Stripe: ${(error as Error).message}` };
   }
+}
+
+/** Drop this company's amended copy; its teams follow the shared playbook again. */
+export async function resetPlaybookAction(form: FormData): Promise<void> {
+  const company = await requireFounder();
+  const slug = text(form, "slug");
+  const [own, shared] = await Promise.all([readPlaybook(slug, company), readSharedPlaybook(slug)]);
+  if (!own?.own || !shared) return;
+  const [row] = (await query(
+    `insert into playbook_amendments (skill_path, reason, before_text, after_text)
+     values ($1, $2, $3, $4) returning id`,
+    [slug, "Went back to the shared version", own.raw.replace(/\r\n/g, "\n"), shared.raw.replace(/\r\n/g, "\n")],
+  )) as { id: number }[];
+  await resetPlaybook(slug, company);
+  await receipt(slug.split("/").pop()!, `Went back to the shared playbook ${slug}`, { inputs: { amendment_id: row.id } });
+  refreshAll();
+  redirect(`/playbooks/${slug}?amended=${row.id}`);
 }

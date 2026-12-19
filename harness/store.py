@@ -25,6 +25,10 @@ URL_TEMPLATE = os.environ.get(
 
 BRAIN_SECTIONS = {"company", "product", "icp", "positioning", "constraints"}
 
+# The company the runner is working for right now (set around each step), so
+# read_skill() returns that company's amended playbook when it has one.
+active_company: str | None = None
+
 
 def companies() -> list[dict]:
     """Every company in the install: [{slug, name, port, ...}]."""
@@ -122,8 +126,19 @@ def log_receipt(
     )
 
 
-def read_skill(path: str) -> str:
-    """A playbook's text, e.g. read_skill('growth/outreach_draft')."""
+def company_skills_dir(slug: str) -> Path:
+    return COMPANIES_JSON.parent / "companies" / slug / "skills"
+
+
+def read_skill(path: str, company: str | None = None) -> str:
+    """A playbook's text, e.g. read_skill('growth/outreach_draft'): the
+    company's own amended copy when it has one (the dashboard writes it to
+    web/.data/companies/<id>/skills/), otherwise the shared one in skills/."""
+    company = company or active_company
+    if company:
+        own = company_skills_dir(company) / path / "SKILL.md"
+        if own.exists():
+            return own.read_text(encoding="utf-8")
     return (SKILLS_DIR / path / "SKILL.md").read_text(encoding="utf-8")
 
 

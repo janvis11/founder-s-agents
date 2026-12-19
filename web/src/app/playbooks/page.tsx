@@ -3,13 +3,14 @@ import type { Metadata } from "next";
 import { attempt, lastAmendedBySkill } from "@/lib/db";
 import { stamp } from "@/lib/format";
 import { GROUP_ORDER, listPlaybooks } from "@/lib/playbooks";
+import { currentCompany } from "@/lib/sql";
 import { TEAM_ROLE, instancesUsing, teamLabel } from "@/lib/teams";
 import { ZONE_COLOR, type ZoneKey } from "@/components/office/zones";
 
 export const metadata: Metadata = { title: "Playbooks · Aloft" };
 
 export default async function Playbooks() {
-  const playbooks = await listPlaybooks();
+  const playbooks = await listPlaybooks(await currentCompany());
   // Reading playbooks never needs the database; amendment dates are extra.
   const amended = await attempt(lastAmendedBySkill);
   const groups = GROUP_ORDER.map((g) => ({ group: g, items: playbooks.filter((p) => p.group === g) })).filter(

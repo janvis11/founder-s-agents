@@ -1,8 +1,9 @@
 import { readPlaybook } from "./playbooks";
+import { currentCompany } from "./sql";
 
-/** Check id -> its line in skills/review_rubric, so a bounce names its rule. */
+/** Check id -> its line in review_rubric (this company's copy if amended), so a bounce names its rule. */
 export async function rubricChecks(): Promise<Record<string, string>> {
-  const rubric = await readPlaybook("review_rubric");
+  const rubric = await readPlaybook("review_rubric", await currentCompany());
   const checks: Record<string, string> = {};
   if (!rubric) return checks;
   for (const match of rubric.raw.matchAll(/^- `([A-Z]\d+)` (.+(?:\n {2,}.+)*)/gm)) {
