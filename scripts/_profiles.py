@@ -22,12 +22,12 @@ TEAMS = {
         "tools": [],
     },
     "growth": {
-        "skills": ["business_rules", "growth/outreach_draft", "growth/positioning_check"],
+        "skills": ["business_rules", "growth/outreach_draft", "growth/positioning_check", "growth/company_intake"],
         "port": 8643,
         "tools": ["web"],
     },
     "technical": {
-        "skills": ["business_rules", "technical/scope_mvp"],
+        "skills": ["business_rules", "technical/scope_mvp", "technical/repo_intake"],
         "port": 8644,
         "tools": ["web"],
     },

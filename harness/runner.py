@@ -45,6 +45,7 @@ import psycopg
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import intake  # noqa: E402
 import store  # noqa: E402
 from _env import read_env  # noqa: E402
 from _profiles import TEAMS, model_for  # noqa: E402
@@ -57,6 +58,8 @@ MAX_ATTEMPTS = 3  # first draft plus two retries, then escalated
 CALL_TIMEOUT = 900  # free-tier models can take minutes per answer
 WATCH_EVERY = 3  # seconds between stop checks while an agent works
 MAX_DATASET_ROWS = 1500  # per work order, across the company's datasets
+# Run by the runner itself during onboarding; never offered to the Orchestrator.
+INTAKE_SKILLS = {"company_intake", "repo_intake"}
 
 LOGS = store.REPO_ROOT / "harness" / "logs"
 HEARTBEAT = LOGS / "runner.heartbeat"
@@ -314,14 +317,14 @@ def team_catalogue() -> dict:
         out[team] = {
             path.split("/")[-1]: store.skill_description(path)
             for path in TEAMS[team]["skills"]
-            if path != "business_rules"
+            if path != "business_rules" and path.split("/")[-1] not in INTAKE_SKILLS
         }
     return out
 
 
 def skill_path(team: str, skill: str) -> str | None:
     for path in TEAMS[team]["skills"]:
-        if path.split("/")[-1] == skill and path != "business_rules":
+        if path.split("/")[-1] == skill and path != "business_rules" and skill not in INTAKE_SKILLS:
             return path
     return None
 
@@ -756,6 +759,68 @@ def review(conn, company: dict, wo: dict, draft: dict, failures: int) -> None:
         end(conn, activity, "done", f"Failed {', '.join(failed)}. {then}")
 
 
+# --- Onboarding: reading what the founder already has -------------------------
+
+
+INTAKE_CONTRACT = """Reply with one JSON object and nothing else:
+{"proposals": [{"section": "<section>", "field": "<field>", "value": "<value>",
+                "quote": "<the exact words in the source this comes from>"}],
+ "not_found": ["<section>.<field> the source does not answer"]}"""
+
+SOURCE_NAME = {"website": "website", "repo": "code repository", "deck": "pitch deck"}
+
+
+def read_intake(conn, company: dict, row: dict) -> None:
+    """One onboarding source: fetch it, have its team propose brain fields,
+    keep the proposals whose quote is really in the source."""
+    team, path = intake.READER[row["kind"]]
+    name = SOURCE_NAME[row["kind"]]
+    activity = begin(conn, team, f"{label(team)} is reading your {name}: {row['source']}")
+    try:
+        text = intake.source_text(row["kind"], row["source"], bytes(row["file"]) if row["file"] else None, ENV)
+    except intake.SourceError as error:
+        conn.execute("update intake set status = 'failed', error = %s, finished_at = now() where id = %s",
+                     (str(error), row["id"]))
+        end(conn, activity, "failed", str(error))
+        return
+    note(conn, activity, f"Read {len(text):,} characters; {label(team)} is proposing facts.")
+    message = "\n".join([
+        f"You are the {label(team)} team at {company['name']}. Read the founder's {name} below and propose "
+        "company brain fields from it.",
+        section(f"YOUR PLAYBOOK: {path}", store.read_skill(path)),
+        section("BUSINESS RULES", store.read_skill("business_rules")),
+        section("COMPANY BRAIN NOW", store.read_brain(conn)),
+        section("FIELDS YOU MAY PROPOSE (section -> field -> kind)", intake.FIELDS),
+        section(f"SOURCE TEXT ({name}: {row['source']})", text),
+        section("HOW TO ANSWER", INTAKE_CONTRACT),
+    ])
+    watch = Watch(conn, activity, team)
+    try:
+        answer, usage = ask_json(team, message, watch)
+    except ValueError:
+        answer, usage = {}, {}
+    except AgentError as error:
+        end(conn, activity, "failed", str(error))
+        conn.execute("update intake set status = 'waiting' where id = %s", (row["id"],))
+        raise
+    kept, dropped = intake.clean_proposals(answer, text)
+    for p in kept:
+        conn.execute(
+            """insert into brain_proposals (intake_id, team, section, field, value, quote)
+               values (%s, %s, %s, %s, %s, %s)""",
+            (row["id"], team, p["section"], p["field"], json.dumps(p["value"]), p["quote"]),
+        )
+    conn.execute("update intake set status = 'done', finished_at = now(), error = %s where id = %s",
+                 ("; ".join(dropped) or None, row["id"]))
+    store.log_receipt(conn, team, path.split("/")[-1], "intake",
+                      inputs={"intake_id": row["id"], "kind": row["kind"], "source": row["source"]},
+                      output={"proposed": len(kept), "dropped": dropped,
+                              "not_found": answer.get("not_found"), "usage": usage},
+                      verdict="proposed")
+    extra = f" Dropped {len(dropped)} without a real quote or field." if dropped else ""
+    end(conn, activity, "done", f"Proposed {len(kept)} fact(s) for you to confirm on Set up.{extra}")
+
+
 # --- Answering the founder ---------------------------------------------------
 
 
@@ -807,6 +872,7 @@ def answer_brief(conn, company: dict, brief: dict, orders: list[dict]) -> None:
 def recover(conn) -> None:
     """Undo half-finished steps from a runner that stopped mid-way."""
     conn.execute("update work_orders set status = 'pending' where status = 'in_progress'")
+    conn.execute("update intake set status = 'waiting' where status = 'reading'")
     conn.execute(
         "update briefs set status = 'sent' where status = 'working'"
         " and not exists (select 1 from work_orders w where w.brief_id = briefs.id)"
@@ -842,6 +908,19 @@ def step(conn, company: dict) -> bool:
     ).fetchone()
     if brief:
         plan_brief(conn, company, brief)
+        return True
+
+    source = conn.execute(
+        "update intake set status = 'reading' where id = ("
+        "select id from intake where status = 'waiting' order by id limit 1) returning *"
+    ).fetchone()
+    if source:
+        try:
+            read_intake(conn, company, source)
+        except AgentError as error:
+            say(f"{company['slug']}: intake {source['id']} waits {COOLDOWN}s: {error}")
+            _cooling[company["slug"]] = time.time() + COOLDOWN
+            return False
         return True
 
     # Declined drafts go back to their team with the founder's note.

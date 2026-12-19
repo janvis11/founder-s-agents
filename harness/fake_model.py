@@ -16,6 +16,9 @@ the way an agent would, with one planted mistake so a bounce can be watched:
   Orchestrator answer-> a short plain summary.
   Eval grader        -> marks the first planted item met, the rest missed,
                         and one made-up extra flag (evals/run.py --offline).
+  Onboarding intake  -> proposes product.what_it_does from the first real line
+                        of the source, plus one proposal with a made-up quote
+                        that the runner must drop.
 """
 
 import json
@@ -98,6 +101,18 @@ def answer(text: str) -> str:
             return json.dumps({"verdict": "fail", "failed_checks": ["G3"],
                                "required_fixes": ["Remove the unsubstantiated superlative 'the best'."]})
         return json.dumps({"verdict": "pass", "failed_checks": [], "required_fixes": []})
+    if "propose company brain fields from it" in text:
+        source = text.split("=== SOURCE TEXT", 1)[-1].split("===\n", 1)[-1].split("\n=== HOW TO ANSWER", 1)[0]
+        line = next((l.strip() for l in source.splitlines() if len(l.strip()) >= 20 and not l.startswith("---")),
+                    source.strip()[:80])
+        return json.dumps({
+            "proposals": [
+                {"section": "product", "field": "what_it_does", "value": line[:200], "quote": line},
+                {"section": "constraints", "field": "monthly_burn", "value": 12000,
+                 "quote": "we burn twelve thousand a month"},
+            ],
+            "not_found": ["icp.evidence"],
+        })
     if "You are grading one draft" in text:
         key = text.split("TEAM ===", 1)[-1].split("===", 1)[0]
         ids = re.findall(r'"id": "([^"]+)"', key)

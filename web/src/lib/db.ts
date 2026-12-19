@@ -311,6 +311,42 @@ export function listDatasets(): Promise<Dataset[]> {
   );
 }
 
+export type Intake = {
+  id: number;
+  kind: "website" | "repo" | "deck";
+  source: string;
+  status: "waiting" | "reading" | "done" | "failed";
+  error: string | null;
+  created_at: Date;
+  finished_at: Date | null;
+};
+
+export type Proposal = {
+  id: number;
+  intake_id: number;
+  team: string;
+  section: string;
+  field: string;
+  value: string | number;
+  quote: string;
+  status: "proposed" | "accepted" | "rejected";
+  source: string;
+  kind: Intake["kind"];
+};
+
+export function listIntake(): Promise<Intake[]> {
+  return q<Intake>(
+    "select id, kind, source, status, error, created_at, finished_at from intake order by id desc limit 20",
+  );
+}
+
+export function listProposals(): Promise<Proposal[]> {
+  return q<Proposal>(
+    `select p.*, i.source, i.kind from brain_proposals p join intake i on i.id = p.intake_id
+      where p.status = 'proposed' order by p.section, p.field, p.id`,
+  );
+}
+
 /** Run a loader; turn an unreachable database into a value the page can render. */
 export async function attempt<T>(load: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: string }> {
   try {

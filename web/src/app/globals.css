@@ -3382,3 +3382,26 @@ select.input option {
   background: var(--bg-1);
   font-weight: 600;
 }
+
+/* Onboarding -------------------------------------------------------------- */
+.intake-grid {
+  display: grid;
+  gap: 18px;
+}
+.intake-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.intake-row .input {
+  flex: 1 1 260px;
+}
+.proposal-quote {
+  margin: 0 0 10px;
+  padding: 6px 12px;
+  border-left: 3px solid var(--approve);
+  background: var(--bg-1);
+  font-size: 14px;
+  color: var(--dim);
+}

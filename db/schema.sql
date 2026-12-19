@@ -167,3 +167,34 @@ create table if not exists datasets (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
+
+-- Onboarding (ROADMAP phase 3): what the founder already has, read by a
+-- team. `intake` is one source (a website, a GitHub repository, an uploaded
+-- pitch deck in `file`); the runner reads waiting rows. Each proposal is a
+-- company_brain field with the exact words it came from; the founder accepts
+-- or rejects it on the setup page, and only accepted ones reach the brain.
+create table if not exists intake (
+    id serial primary key,
+    kind text not null check (kind in ('website', 'repo', 'deck')),
+    source text not null,
+    file bytea,
+    status text not null default 'waiting'
+        check (status in ('waiting', 'reading', 'done', 'failed')),
+    error text,
+    created_at timestamptz not null default now(),
+    finished_at timestamptz
+);
+
+create table if not exists brain_proposals (
+    id serial primary key,
+    intake_id integer references intake(id),
+    team text not null,
+    section text not null,
+    field text not null,
+    value jsonb not null,
+    quote text not null,
+    status text not null default 'proposed'
+        check (status in ('proposed', 'accepted', 'rejected')),
+    decided_at timestamptz,
+    created_at timestamptz not null default now()
+);

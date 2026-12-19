@@ -686,6 +686,70 @@ export async function pullStripe(_prev: FormState, form: FormData): Promise<Form
   }
 }
 
+// Onboarding ----------------------------------------------------------------
+
+const DECK_TYPES = /\.(pdf|txt|md)$/i;
+
+/** A source for the teams to read: a website, a public GitHub repository, or a pitch deck. */
+export async function startIntake(_prev: FormState, form: FormData): Promise<FormState> {
+  await requireFounder();
+  const kind = text(form, "kind");
+  if (kind === "deck") {
+    const file = form.get("file");
+    if (!(file instanceof File) || !file.size) return { error: "Choose your pitch deck (PDF, .txt or .md)." };
+    if (!DECK_TYPES.test(file.name)) return { error: "The deck must be a PDF, .txt or .md file." };
+    if (file.size > MAX_UPLOAD) return { error: "The deck is over 2 MB. Export it smaller, or as text." };
+    const bytes = Buffer.from(await file.arrayBuffer());
+    await query("insert into intake (kind, source, file) values ('deck', $1, $2)", [file.name, bytes]);
+    await receipt("onboarding", `Gave the teams the pitch deck ${file.name}`);
+  } else if (kind === "website" || kind === "repo") {
+    let url = text(form, "url");
+    if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+    try {
+      const parsed = new URL(url);
+      if (kind === "repo" && parsed.hostname !== "github.com") return { error: "Give a github.com repository address." };
+    } catch {
+      return { error: "That is not a web address." };
+    }
+    await query("insert into intake (kind, source) values ($1, $2)", [kind, url]);
+    await receipt("onboarding", `Gave the teams the ${kind === "repo" ? "repository" : "website"} ${url}`);
+  } else {
+    return { error: "Unknown source." };
+  }
+  refreshAll();
+  return {
+    ok: true,
+    message: `Saved. ${kind === "repo" ? "Technical" : "Growth"} reads it next and proposes facts below for you to confirm.`,
+  };
+}
+
+/** Accept a proposed fact into the company brain, or reject it. Only accepted facts are recorded. */
+export async function decideProposal(form: FormData): Promise<void> {
+  const slug = await requireFounder();
+  const id = Number(text(form, "id"));
+  const accept = text(form, "decision") === "accept";
+  const rows = (await query(
+    `update brain_proposals set status = $2, decided_at = now() where id = $1 and status = 'proposed'
+     returning section, field, value, team`,
+    [id, accept ? "accepted" : "rejected"],
+  )) as { section: string; field: string; value: unknown; team: string }[];
+  const p = rows[0];
+  if (!p) return;
+  if (accept) {
+    const brain = (await readBrain()) as Record<string, unknown>;
+    const section = { ...((brain[p.section] as Record<string, unknown>) ?? {}), [p.field]: p.value };
+    await query("update company_brain set data = $1, updated_at = now() where id = 1", [
+      JSON.stringify({ ...brain, [p.section]: section }),
+    ]);
+    if (p.section === "company" && p.field === "name" && typeof p.value === "string") await renameCompany(slug, p.value);
+  }
+  await receipt("onboarding", `${accept ? "Accepted" : "Rejected"} ${p.section}.${p.field} proposed by ${teamLabel(p.team)}`, {
+    inputs: { proposal_id: id },
+    output: { value: p.value },
+  });
+  refreshAll();
+}
+
 /** Drop this company's amended copy; its teams follow the shared playbook again. */
 export async function resetPlaybookAction(form: FormData): Promise<void> {
   const company = await requireFounder();
